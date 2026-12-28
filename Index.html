@@ -1,0 +1,514 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Granny 3D - Escape the House</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+    body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; color: #eee; }
+
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 5;
+      display: none;
+    }
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.7);
+      box-shadow: 0 0 6px #000;
+    }
+    #dayBadge {
+      position: absolute; top: 18px; left: 22px; font-size: 22px; font-weight: bold;
+      color: #c92a2a; text-shadow: 2px 2px 6px #000; letter-spacing: 2px;
+    }
+    #statusBar {
+      position: absolute; top: 50px; left: 22px; font-size: 13px; color: #bbb;
+      text-shadow: 1px 1px 4px #000; line-height: 1.6;
+    }
+    #inventory {
+      position: absolute; bottom: 24px; left: 24px; padding: 10px 16px;
+      background: rgba(15, 10, 10, 0.75); border: 1px solid #444; border-radius: 6px;
+      font-size: 15px;
+    }
+    #prompt {
+      position: absolute; bottom: 28%; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.75); padding: 8px 16px; border-radius: 4px;
+      border: 1px solid #666; font-size: 15px; display: none;
+    }
+    #message {
+      position: absolute; top: 20%; left: 50%; transform: translateX(-50%);
+      color: #ff6b6b; font-size: 18px; font-weight: bold; text-shadow: 2px 2px 8px #000;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    #vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 4;
+      background: radial-gradient(circle, transparent 55%, rgba(0,0,0,0.85) 100%);
+      transition: background 0.25s;
+    }
+    #dangerOverlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 4;
+      background: radial-gradient(circle, transparent 40%, rgba(160, 0, 0, 0.55) 100%);
+      opacity: 0; transition: opacity 0.15s;
+    }
+
+    /* Screens */
+    .overlay {
+      position: fixed; inset: 0; z-index: 20; background: rgba(5, 3, 3, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 20px;
+    }
+    .overlay h1 {
+      font-size: 64px; color: #b81d1d; letter-spacing: 8px;
+      text-shadow: 0 0 25px rgba(184, 29, 29, 0.7); margin-bottom: 10px;
+    }
+    .overlay p { max-width: 520px; color: #aaa; margin-bottom: 24px; line-height: 1.6; }
+    .controls {
+      background: rgba(255,255,255,0.04); border: 1px solid #333; padding: 14px 24px;
+      border-radius: 6px; margin-bottom: 26px; text-align: left; font-size: 14px; color: #ccc;
+      line-height: 1.8;
+    }
+    .btn {
+      padding: 14px 38px; font-size: 18px; font-family: inherit; font-weight: bold;
+      letter-spacing: 3px; background: #8a1414; color: #fff; border: 1px solid #c92a2a;
+      cursor: pointer; border-radius: 4px; transition: 0.2s;
+    }
+    .btn:hover { background: #b81d1d; transform: scale(1.04); }
+
+    #dayScreen {
+      display: none; background: #000; z-index: 25;
+    }
+    #dayScreen h1 { color: #ddd; font-size: 56px; letter-spacing: 10px; }
+
+    #jumpscare {
+      display: none; position: fixed; inset: 0; z-index: 30; background: #1a0000;
+      align-items: center; justify-content: center; flex-direction: column;
+    }
+    .scare-face {
+      font-size: 140px; animation: shake 0.08s infinite; filter: drop-shadow(0 0 30px red);
+    }
+    @keyframes shake {
+      0% { transform: translate(6px, 4px) scale(1.15); }
+      50% { transform: translate(-6px, -5px) scale(1.25); }
+      100% { transform: translate(4px, -6px) scale(1.1); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Start / Pause Menu -->
+  <div id="menu" class="overlay">
+    <h1>GRANNY</h1>
+    <p>You are trapped inside her house. Find the <b>Hammer</b>, <b>Wire Cutters</b>, and <b>Master Key</b> to unlock the front door. You have 5 days. Don't make a sound.</p>
+    <div class="controls">
+      <b>W A S D</b> — Move &nbsp;|&nbsp; <b>Mouse</b> — Look Around<br>
+      <b>C / Shift</b> — Crouch (Silent) &nbsp;|&nbsp; <b>F</b> — Flashlight<br>
+      <b>E</b> — Pick up / Use / Hide (Bed &amp; Closets)<br>
+      <b>G</b> — Drop Item (Makes noise &amp; attracts Granny!)
+    </div>
+    <button id="playBtn" class="btn">PLAY</button>
+  </div>
+
+  <!-- Day Transition -->
+  <div id="dayScreen" class="overlay">
+    <h1 id="dayTitle">DAY 1</h1>
+    <p id="daySub">She hears everything...</p>
+  </div>
+
+  <!-- Jumpscare -->
+  <div id="jumpscare">
+    <div class="scare-face">💀</div>
+  </div>
+
+  <!-- End Screen (Win / Lose) -->
+  <div id="endScreen" class="overlay" style="display:none;">
+    <h1 id="endTitle">YOU ESCAPED</h1>
+    <p id="endDesc"></p>
+    <button class="btn" onclick="location.reload()">PLAY AGAIN</button>
+  </div>
+
+  <!-- Visual Overlays & HUD -->
+  <div id="vignette"></div>
+  <div id="dangerOverlay"></div>
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="dayBadge">DAY 1 / 5</div>
+    <div id="statusBar">
+      Stance: <span id="stanceTxt">Standing</span><br>
+      Flashlight: <span id="lightTxt">ON</span><br>
+      Door Locks Left: <span id="locksTxt">3</span>
+    </div>
+    <div id="message"></div>
+    <div id="prompt"></div>
+    <div id="inventory">Holding: <b id="heldTxt">Empty</b></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // ========================
+    // 1. PROCEDURAL AUDIO (Web Audio API)
+    // ========================
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, duration, type = 'sine', vol = 0.2, slideTo = null) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playClang() {
+      playTone(620, 0.35, 'triangle', 0.35, 180);
+      playTone(910, 0.25, 'square', 0.15, 300);
+    }
+
+    function playStep(vol = 0.08, pitch = 90) {
+      playTone(pitch, 0.08, 'sine', vol, 35);
+    }
+
+    function playHeartbeat(intensity) {
+      playTone(55, 0.12, 'sine', 0.12 + intensity * 0.25, 30);
+      setTimeout(() => playTone(48, 0.1, 'sine', 0.08 + intensity * 0.2, 28), 160);
+    }
+
+    function playJumpscareSound() {
+      if (!audioCtx) return;
+      for (let i = 0; i < 4; i++) {
+        playTone(220 + i * 190, 0.9, 'sawtooth', 0.22, 80 + i * 60);
+      }
+    }
+
+    function playUnlockSound() {
+      playTone(440, 0.15, 'triangle', 0.2, 660);
+      setTimeout(() => playTone(660, 0.2, 'triangle', 0.2, 880), 120);
+    }
+
+    // ========================
+    // 2. MAP & LEVEL SETUP
+    // ========================
+    // # = Wall, . = Floor, B = Bed (Spawn & Hide), C = Closet (Hide)
+    // 1 = Hammer, 2 = Wire Cutters, 3 = Master Key, G = Granny Spawn, D = Exit Door
+    const MAP = [
+      "#############",
+      "#B..#...1...#",
+      "#...#.......#",
+      "##.#####.##.#",
+      "#...........#",
+      "#.###.#.###.#",
+      "#.#C..#..2#.#",
+      "#.#.......#.#",
+      "#.###.#.###.#",
+      "#..3..#..C..#",
+      "#.....G.....#",
+      "#...........#",
+      "######D######"
+    ];
+
+    const ROWS = MAP.length;
+    const COLS = MAP[0].length;
+    const CELL = 3.2;
+    const WALL_H = 3.4;
+
+    const gridToWorld = (c, r) => new THREE.Vector3(c * CELL, 0, r * CELL);
+    const worldToGrid = (x, z) => ({ c: Math.round(x / CELL), r: Math.round(z / CELL) });
+    const isSolid = (c, r) => {
+      if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+      return MAP[r][c] === '#' || MAP[r][c] === 'D';
+    };
+
+    // ========================
+    // 3. THREE.JS SCENE
+    // ========================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050404);
+    scene.fog = new THREE.FogExp2(0x070505, 0.085);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0x282222, 0.7));
+
+    // Player Flashlight
+    const flashlight = new THREE.SpotLight(0xfff1d6, 2.2, 22, Math.PI / 4.2, 0.45, 1.4);
+    flashlight.position.set(0, 0, 0);
+    flashlight.target.position.set(0, 0, -1);
+    camera.add(flashlight);
+    camera.add(flashlight.target);
+    scene.add(camera);
+
+    // Procedural Textures (Wood & Wall)
+    function makeNoiseTex(baseHex, lineHex, horizontal = false) {
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 400; i++) {
+        ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.18})`;
+        ctx.fillRect(Math.random() * 128, Math.random() * 128, 6, 6);
+      }
+      ctx.strokeStyle = lineHex; ctx.lineWidth = 2;
+      for (let i = 0; i < 128; i += 16) {
+        ctx.beginPath();
+        if (horizontal) { ctx.moveTo(0, i); ctx.lineTo(128, i); }
+        else { ctx.moveTo(i, 0); ctx.lineTo(i, 128); }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const wallMat = new THREE.MeshStandardMaterial({ map: makeNoiseTex('#3b332c', '#26201b', false), roughness: 0.9 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: makeNoiseTex('#2d2118', '#1a120c', true), roughness: 0.85 });
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0x1a1614, roughness: 1 });
+
+    // Floor & Ceiling
+    const floorGeo = new THREE.PlaneGeometry(COLS * CELL, ROWS * CELL);
+    floorMat.map.repeat.set(COLS, ROWS);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set((COLS - 1) * CELL / 2, 0, (ROWS - 1) * CELL / 2);
+    scene.add(floor);
+
+    const ceil = new THREE.Mesh(floorGeo, ceilMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set((COLS - 1) * CELL / 2, WALL_H, (ROWS - 1) * CELL / 2);
+    scene.add(ceil);
+
+    // Entities & Containers
+    const hidingSpots = [];
+    const items = [];
+    let playerSpawn = new THREE.Vector3();
+    let grannySpawn = new THREE.Vector3();
+    let exitDoorPos = new THREE.Vector3();
+    const doorLocks = { planks: true, alarm: true, padlock: true };
+    const doorMeshes = {};
+
+    // Build Level Geometry
+    const wallGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const ch = MAP[r][c];
+        const pos = gridToWorld(c, r);
+
+        if (ch === '#') {
+          const w = new THREE.Mesh(wallGeo, wallMat);
+          w.position.set(pos.x, WALL_H / 2, pos.z);
+          scene.add(w);
+        } else if (ch === 'D') {
+          exitDoorPos.copy(pos);
+          // Door Frame & Door
+          const door = new THREE.Mesh(
+            new THREE.BoxGeometry(CELL, WALL_H, 0.4),
+            new THREE.MeshStandardMaterial({ color: 0x4a2511, roughness: 0.8 })
+          );
+          door.position.set(pos.x, WALL_H / 2, pos.z - CELL / 2 + 0.2);
+          scene.add(door);
+
+          // Planks (Removed by Hammer)
+          const plankGroup = new THREE.Group();
+          const plankMat = new THREE.MeshStandardMaterial({ color: 0x8c6239 });
+          for (let i = 0; i < 2; i++) {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.25, 0.12), plankMat);
+            p.position.set(pos.x, 1.3 + i * 0.7, pos.z - CELL / 2 + 0.46);
+            p.rotation.z = i === 0 ? 0.08 : -0.07;
+            plankGroup.add(p);
+          }
+          scene.add(plankGroup);
+          doorMeshes.planks = plankGroup;
+
+          // Alarm Box (Removed by Wire Cutters)
+          const alarm = new THREE.Mesh(
+            new THREE.BoxGeometry(0.4, 0.5, 0.15),
+            new THREE.MeshStandardMaterial({ color: 0xcc1111, emissive: 0x660000 })
+          );
+          alarm.position.set(pos.x + 0.9, 2.3, pos.z - CELL / 2 + 0.46);
+          scene.add(alarm);
+          doorMeshes.alarm = alarm;
+
+          // Padlock (Removed by Master Key)
+          const lock = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.4, 0.15),
+            new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.7, roughness: 0.3 })
+          );
+          lock.position.set(pos.x - 0.8, 1.4, pos.z - CELL / 2 + 0.46);
+          scene.add(lock);
+          doorMeshes.padlock = lock;
+
+          // Subtle Red Exit Light
+          const redLight = new THREE.PointLight(0xff2222, 0.8, 7);
+          redLight.position.set(pos.x, 2.8, pos.z - 1.2);
+          scene.add(redLight);
+        } else if (ch === 'B') {
+          playerSpawn.set(pos.x + 1.2, 0, pos.z + 1.2);
+          // Bed Mesh
+          const bed = new THREE.Mesh(
+            new THREE.BoxGeometry(1.6, 0.65, 2.3),
+            new THREE.MeshStandardMaterial({ color: 0x5c2020 })
+          );
+          bed.position.set(pos.x - 0.4, 0.55, pos.z - 0.2);
+          scene.add(bed);
+          hidingSpots.push({ pos: new THREE.Vector3(pos.x - 0.4, 0.45, pos.z - 0.2), label: 'Under Bed' });
+        } else if (ch === 'C') {
+          // Closet Mesh
+          const closet = new THREE.Mesh(
+            new THREE.BoxGeometry(1.3, 2.5, 1.2),
+            new THREE.MeshStandardMaterial({ color: 0x362214 })
+          );
+          closet.position.set(pos.x, 1.25, pos.z);
+          scene.add(closet);
+          hidingSpots.push({ pos: new THREE.Vector3(pos.x, 1.3, pos.z), label: 'Closet' });
+        } else if (ch === 'G') {
+          grannySpawn.copy(pos);
+        } else if (ch === '1' || ch === '2' || ch === '3') {
+          const itemDefs = {
+            '1': { id: 'hammer', name: 'Hammer', color: 0xb0b0b0 },
+            '2': { id: 'cutters', name: 'Wire Cutters', color: 0xe03131 },
+            '3': { id: 'key', name: 'Master Key', color: 0xffd43b }
+          };
+          const def = itemDefs[ch];
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.22, 0.45),
+            new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.25 })
+          );
+          mesh.position.set(pos.x, 0.25, pos.z);
+          scene.add(mesh);
+          items.push({ ...def, mesh, pickedUp: false });
+        }
+      }
+    }
+
+    // ========================
+    // 4. GRANNY 3D MODEL & AI
+    // ========================
+    const grannyGroup = new THREE.Group();
+    // Dress / Body
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.52, 1.45, 10),
+      new THREE.MeshStandardMaterial({ color: 0x2c2a29, roughness: 0.9 })
+    );
+    body.position.y = 0.75;
+    grannyGroup.add(body);
+    // Pale Head
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xc9c3b8, roughness: 0.7 })
+    );
+    head.position.set(0, 1.68, 0.08);
+    grannyGroup.add(head);
+    // Glowing Eyes
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.045), eyeMat);
+    leftEye.position.set(-0.09, 1.72, 0.32);
+    const rightEye = leftEye.clone();
+    rightEye.position.x = 0.09;
+    grannyGroup.add(leftEye, rightEye);
+    // Wooden Bat
+    const bat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.03, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x5c3a21 })
+    );
+    bat.position.set(0.42, 1.0, 0.25);
+    bat.rotation.x = Math.PI / 3;
+    grannyGroup.add(bat);
+
+    grannyGroup.position.copy(grannySpawn);
+    scene.add(grannyGroup);
+
+    const granny = {
+      state: 'PATROL', // PATROL, INVESTIGATE, CHASE
+      path: [],
+      speedPatrol: 2.3,
+      speedChase: 3.9,
+      repathTimer: 0,
+      stepTimer: 0,
+      investigatePos: null
+    };
+
+    // BFS Grid Pathfinding so Granny never gets stuck
+    function findPath(startPos, targetPos) {
+      const s = worldToGrid(startPos.x, startPos.z);
+      const t = worldToGrid(targetPos.x, targetPos.z);
+      if (isSolid(t.c, t.r)) return [];
+
+      const queue = [[s.c, s.r]];
+      const visited = new Set([`${s.c},${s.r}`]);
+      const parent = {};
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+
+      while (queue.length > 0) {
+        const [c, r] = queue.shift();
+        if (c === t.c && r === t.r) {
+          const path = [];
+          let cur = `${c},${r}`;
+          while (cur && cur !== `${s.c},${s.r}`) {
+            const [pc, pr] = cur.split(',').map(Number);
+            path.unshift(gridToWorld(pc, pr));
+            cur = parent[cur];
+          }
+          return path;
+        }
+        for (const [dc, dr] of dirs) {
+          const nc = c + dc, nr = r + dr;
+          const key = `${nc},${nr}`;
+          if (!visited.has(key) && !isSolid(nc, nr)) {
+            visited.add(key);
+            parent[key] = `${c},${r}`;
+            queue.push([nc, nr]);
+          }
+        }
+      }
+      return [];
+    }
+
+    function hasLineOfSight(from, to) {
+      const dist = from.distanceTo(to);
+      if (dist > 15) return false;
+      const steps = Math.ceil(dist * 2.5);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const x = from.x + (to.x - from.x) * t;
+        const z = from.z + (to.z - from.z) * t;
+        const g = worldToGrid(x, z);
+        if (isSolid(g.c, g.r)) return false;
+      }
+      return true;
+    }
+
+    function pickRandomFloorCell() {
+      for (let i = 0; i < 50; i++) {
+        const r = Math.floor(Math.random() * ROWS);
+        const c = Math.floor(Math.random() * COLS);
+        if (!isSolid(c, r)) return gridToWorld(c, r);
+      }
+      return grannySpawn.clone();
+    }
+
+    function alertGranny(soundPos) {
+      granny.state = 'INVESTIGATE';
+      granny.investigatePos = soundPos.clone();
+      granny.path = findPath(grannyGroup.position, soundPos);
+      showMsg("Granny heard that!");
+    }
+
+    // ========================
+    // 5. PLAYER STATE & INPUT
+    // ========================
+    const player = {
+      pos: playerSpawn.clone(),
+      yaw: 0
